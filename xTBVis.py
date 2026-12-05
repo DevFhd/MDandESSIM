@@ -1,4 +1,3 @@
-
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -19,10 +18,10 @@ data = [
     ("DR3", "C", 90, -9.2299, -9.1928),
     ("DR3", "D", 0, -9.2557, -9.2199),
     ("DR3", "D", 90, -9.2416, -9.2051),
-    ("OiDTBR", "E", 0, -10.8173, -10.7655),
-    ("OiDTBR", "E", 90, -10.8189, -10.7715),
-    ("OiDTBR", "F", 0, -10.7668, -10.7161),
-    ("OiDTBR", "F", 90, -10.7761, -10.7206),
+    ("O-IDTBR", "E", 0, -10.8173, -10.7655),
+    ("O-IDTBR", "E", 90, -10.8189, -10.7715),
+    ("O-IDTBR", "F", 0, -10.7668, -10.7161),
+    ("O-IDTBR", "F", 90, -10.7761, -10.7206),
 ]
 
 df = pd.DataFrame(
@@ -38,95 +37,259 @@ df["abs_LUMO_eV"] = df["LUMO_eV"].abs()
 
 
 def plot_combined_orbitals():
-    fig, ax = plt.subplots(figsize=(11, 6.5))
 
-    # Different horizontal positions for each torsion
-    positions = {
-        ("DR3", "A"): 0,
-        ("DR3", "B"): 1,
-        ("DR3", "C"): 2,
-        ("DR3", "D"): 3,
-        ("OiDTBR", "E"): 4,
-        ("OiDTBR", "F"): 5,
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import MultipleLocator
+
+    # Publication color palette
+    torsion_colors = {
+        "A": "#2878A5",
+        "B": "#C65D4B",
+        "C": "#398875",
+        "D": "#9274A8",
+        "E": "#C08042",
+        "F": "#547E9E"
     }
 
-    colors = {"HOMO": "tab:blue", "LUMO": "tab:orange"}
-    offsets = {"HOMO": -0.10, "LUMO": 0.10}
-    markers = {0: "o", 90: "s"}
+    # Normalize molecule names for reliable filtering
+    df_plot = df.copy()
 
-    for _, row in df.iterrows():
-        molecule = row["molecule"]
-        torsion = row["torsion"]
-        angle = row["angle_deg"]
-        x = positions[(molecule, torsion)]
+    df_plot["molecule_normalized"] = (
+        df_plot["molecule"]
+        .astype(str)
+        .str.upper()
+        .str.replace("-", "", regex=False)
+        .str.replace(" ", "", regex=False)
+    )
 
-        for orbital, column in [
-            ("HOMO", "abs_HOMO_eV"),
-            ("LUMO", "abs_LUMO_eV"),
-        ]:
-            y = row[column]
-
-            ax.scatter(
-                x + offsets[orbital],
-                y,
-                color=colors[orbital],
-                marker=markers[angle],
-                s=75,
-                zorder=3,
-                label=f"{orbital}, {angle}°",
-            )
-
-            ax.annotate(
-                f"{y:.3f}",
-                (x + offsets[orbital], y),
-                xytext=(0, 7),
-                textcoords="offset points",
-                ha="center",
-                fontsize=7,
-            )
-
-    # X-axis labels
-    labels = ["DR3-A", "DR3-B", "DR3-C", "DR3-D",
-              "OiDTBR-E", "OiDTBR-F"]
-    ax.set_xticks(range(6))
-    ax.set_xticklabels(labels)
-
-    # Axis limits
-    ax.set_ylim(8.5, 11.0)
-    ax.set_ylabel("Absolute orbital energy (eV)")
-    ax.set_xlabel("Molecule and dihedral")
-    ax.set_title("HOMO and LUMO Energies at 0° and 90° Torsion")
-
-    # Grid and legend
-    ax.grid(axis="y", alpha=0.3)
-
-    from matplotlib.lines import Line2D
-    legend_items = [
-        Line2D([0], [0], marker="o", color="w",
-               markerfacecolor=colors["HOMO"], markersize=8,
-               label="HOMO"),
-        Line2D([0], [0], marker="o", color="w",
-               markerfacecolor=colors["LUMO"], markersize=8,
-               label="LUMO"),
-        Line2D([0], [0], marker="o", color="gray",
-               linestyle="None", markersize=7, label="0°"),
-        Line2D([0], [0], marker="s", color="gray",
-               linestyle="None", markersize=7, label="90°"),
+    configurations = [
+        {
+            "key": "DR3",
+            "display": "DR3 — HOMO",
+            "column": "abs_HOMO_eV",
+            "ylim": (8.5, 9.5),
+            "torsions": ["A", "B", "C", "D"]
+        },
+        {
+            "key": "OIDTBR",
+            "display": "O-IDTBR — LUMO",
+            "column": "abs_LUMO_eV",
+            "ylim": (10.0, 11.0),
+            "torsions": ["E", "F"]
+        }
     ]
-    ax.legend(handles=legend_items, ncol=4, loc="upper right")
 
-    fig.tight_layout()
+    # Annotation positions: (horizontal, vertical) - Adjusted to prevent overlap
+    label_offsets = {
+        "DR3": {
+            "A": {0: (-30, -10), 90: (30, -3)},
+            "B": {0: (-30, 0), 90: (30, -3)},
+            "C": {0: (-30, 10),  90: (30, -5)},
+            "D": {0: (-30, -1), 90: (30, 4)}
+        },
+        "OIDTBR": {
+            "E": {0: (-30, 0), 90: (30, 0)},
+            "F": {0: (-30, 0),  90: (30, 0)}
+        }
+    }
 
-    path = OUTPUT_DIR / "combined_HOMO_LUMO.png"
-    fig.savefig(path, dpi=300, bbox_inches="tight")
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(14, 7)
+    )
+
+    for ax, config in zip(axes, configurations):
+
+        molecule_df = df_plot[
+            df_plot["molecule_normalized"] == config["key"]
+        ]
+
+        if molecule_df.empty:
+            raise ValueError(
+                f"No data found for {config['key']}. "
+                f"Available names: {df['molecule'].unique()}"
+            )
+
+        for torsion in config["torsions"]:
+
+            torsion_df = molecule_df[
+                molecule_df["torsion"] == torsion
+            ].sort_values("angle_deg")
+
+            if len(torsion_df) != 2:
+                raise ValueError(
+                    f"{config['key']} torsion {torsion}: "
+                    f"Expected 2 points, found {len(torsion_df)}"
+                )
+
+            x = torsion_df["angle_deg"].to_numpy()
+            y = torsion_df[config["column"]].to_numpy()
+
+            color = torsion_colors[torsion]
+
+            # Connecting line at the original angles
+            ax.plot(
+                x,
+                y,
+                color=color,
+                linewidth=2.0,
+                solid_capstyle="round",
+                zorder=2
+            )
+
+            # Original data points
+            ax.scatter(
+                x,
+                y,
+                color=color,
+                marker="o",
+                s=75,
+                edgecolors="white",
+                linewidths=1.2,
+                zorder=3
+            )
+
+            # Numerical annotations
+            for angle, xi, yi in zip(x, x, y):
+
+                dx, dy = label_offsets[
+                    config["key"]
+                ][torsion][int(angle)]
+
+                ax.annotate(
+                    f"{torsion}: {yi:.4f}",
+                    (xi, yi),
+                    xytext=(dx, dy),
+                    textcoords="offset points",
+                    ha="center",
+                    va="center",
+                    fontsize=8.5,
+                    color="#30343B",
+                    bbox={
+                        "boxstyle": "round,pad=0.25",
+                        "facecolor": "white",
+                        "edgecolor": "none",
+                        "alpha": 0.95
+                    },
+                    zorder=4
+                )
+
+        # Panel title
+        ax.set_title(
+            config["display"],
+            fontsize=15,
+            fontweight="bold",
+            pad=18,
+            color="#252A30"
+        )
+
+        # Axes
+        ax.set_xlabel(
+            "Dihedral Angle (°)",
+            fontsize=11,
+            labelpad=10
+        )
+
+        ax.set_ylabel(
+            "Absolute Orbital Energy (eV)",
+            fontsize=11,
+            labelpad=10
+        )
+
+        ax.set_xticks([0, 90])
+        ax.set_xticklabels(["0°", "90°"])
+
+        ax.set_xlim(-18, 108)
+        ax.set_ylim(*config["ylim"])
+
+        ax.yaxis.set_major_locator(
+            MultipleLocator(0.1)
+        )
+
+        # Grid
+        ax.grid(
+            axis="y",
+            color="#DDE2E6",
+            linewidth=0.75
+        )
+
+        ax.set_axisbelow(True)
+
+        # Clean borders
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        ax.spines["left"].set_color("#A0A5AA")
+        ax.spines["bottom"].set_color("#A0A5AA")
+
+        ax.tick_params(
+            axis="both",
+            labelsize=9,
+            colors="#454A50",
+            pad=6
+        )
+
+    # Explicit torsion color legend
+    legend_handles = [
+        Line2D(
+            [0], [0],
+            color=torsion_colors[t],
+            marker="o",
+            markersize=7,
+            linewidth=2,
+            label=f"Torsion {t}"
+        )
+        for t in ["A", "B", "C", "D", "E", "F"]
+    ]
+
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.055),
+        ncol=6,
+        frameon=False,
+        fontsize=9.5,
+        handlelength=2.0,
+        columnspacing=2.0
+    )
+
+    # Manually controlled margins prevent clipping
+    fig.subplots_adjust(
+        left=0.09,
+        right=0.98,
+        top=0.86,
+        bottom=0.21,
+        wspace=0.23
+    )
+
+    # Export
+    path = OUTPUT_DIR / "selected_orbital_energies.png"
+
+    fig.savefig(
+        path,
+        dpi=600,
+        bbox_inches="tight",
+        facecolor="white",
+        pad_inches=0.25
+    )
+
     plt.show()
     plt.close(fig)
 
     print(f"Saved: {path}")
 
+    # Verify that all six torsions were plotted
+    print("\nPlotted torsions:")
+    for config in configurations:
+        print(
+            f"{config['display']}: "
+            f"{', '.join(config['torsions'])}"
+        )
 
-# Generate the combined plot
+
 plot_combined_orbitals()
+
 
 # Save the plotted data
 csv_path = OUTPUT_DIR / "absolute_orbital_energies.csv"
